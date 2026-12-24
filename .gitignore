@@ -1,0 +1,4 @@
+*.local.md
+*.token
+.DS_Store
+Thumbs.db
