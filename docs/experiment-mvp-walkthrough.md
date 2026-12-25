@@ -7,14 +7,25 @@
 ## Phase 0 · 前置准备
 
 1. **选定实验项目仓**：准备一个本地 Git 仓库 `<REPO_DIR>`（至少已有 1 个初始 commit，方便 Orca 拉出 `git worktree`）。
-2. **初始化 `.pal\` 共享工作区**：
+2. **初始化 `.pal\` 共享工作区**（支持多台 Orca `L1` 及可选 DS Bot 下层通道）：
    ```powershell
-   pwsh .\scripts\init-hybrid-archive.ps1 -ProjectPath "<REPO_DIR>" -ProjectName "<PROJECT>" -DsL2Bot "<PROJECT>-L2" -OrcaL1Bot "<PROJECT>-L1"
+   # 最小实验（1~N 台 Orca L1）
+   pwsh .\scripts\init-hybrid-archive.ps1 -ProjectPath "<REPO_DIR>" -ProjectName "<PROJECT>" -DsL2Bot "<PROJECT>-L2" -OrcaL1Bots @("<PROJECT>-Orca-L1-001")
+
+   # 可选：同时挂载 DS Bot 下层（DS Bot 侧 L1/L1b/L0 直接复用 DS-Bot-PAL-Bots 模板）
+   pwsh .\scripts\init-hybrid-archive.ps1 -ProjectPath "<REPO_DIR>" -ProjectName "<PROJECT>" -DsL2Bot "<PROJECT>-L2" -OrcaL1Bots @("<PROJECT>-Orca-L1-001", "<PROJECT>-Orca-L1-002") -DsL1Bots @("<PROJECT>-DS-L1-001") -DsL0Bots @("<PROJECT>-DS-L0-001")
    ```
    确认 `<REPO_DIR>\.pal\topology.md` 已生成，且 `<REPO_DIR>` 主仓 `git status` 保持干净（`/.pal/` 已写入 `.git/info/exclude`）。
-3. **确认双向通信底座**：
-   - **DS Bot 侧**：已安装并启用原生插件 `dsh-orca-bridge`；
-   - **DS Bot API**：已开启本地 API（`127.0.0.1:17830`）。
+3. **安装并确认双向通信底座**：
+   - **DS Bot 侧（内置插件 `plugins/dsh-orca-bridge`）**：
+     ```powershell
+     Push-Location .\plugins\dsh-orca-bridge
+     npm test
+     npm pack
+     Pop-Location
+     ```
+     通过 DS Bot 的本地插件管理安装生成的 `dsh-orca-bridge-*.tgz`，并在 **设置 → 插件 → Orca Bridge** 确认已启用；
+   - **DS Bot API**：在 **设置 → 连接 → API** 开启本地 API（默认 `127.0.0.1:17830`）。
 
 ---
 
@@ -23,20 +34,22 @@
 1. **创建 DS Bot `<PROJECT>-L2`**：
    - `workDir` 默认设为 `<REPO_DIR>\.pal\L2`（权限预设为 `Workspace`，**不设 `extra_dirs`**）；若 `<PROJECT>-L2` 使用 Local Agent CLI 底座，为避免读取 `.pal\topology.md`、`.pal\templates\` 或例外追溯时频繁触发阻塞审批卡，可按 DS-Bot 特化方案将 `workDir` 设为 `<REPO_DIR>\.pal`（业务源码仍在沙箱之外，`.pal\` 内部按模板【硬红线】严禁跨层写或日常翻阅 `.pal\L1\` / `.pal\L0\tasks\`）；
    - 将 [`templates/ds-bot/pal-l2-orca-decision.md`](../templates/ds-bot/pal-l2-orca-decision.md) 替换占位符后写入其 `instructions`；
-   - 在插件开关中为 `<PROJECT>-L2` 开启 `dsh-orca-bridge`（其他无关 Bot 保持关闭），并在 `dsh-orca-bridge` 配置 `allowedTargetsByBot`：
+   - 在插件开关中为 `<PROJECT>-L2` 开启 `dsh-orca-bridge`（其他无关 Bot 保持关闭），并在 `dsh-orca-bridge` 配置 `allowedTargetsByBot`（多台 Orca `L1` 全部填入数组）：
      ```json
      {
        "allowedTargetsByBot": {
-         "<PROJECT>-L2": ["<PROJECT>-L1"]
+         "<PROJECT>-L2": ["<PROJECT>-Orca-L1-001", "<PROJECT>-Orca-L1-002"]
        }
      }
      ```
 2. **签发受限 API Token**：
-   - 在 DS Bot **设置 → 连接 → API** 新建 Token：Scopes 仅勾 `read` + `message`，目标范围选 `selected` 并**只勾选 `<PROJECT>-L2`**。
-3. **创建 Orca `<PROJECT>-L1`**：
-   - 在 Orca 新建 Bot `<PROJECT>-L1`（选用强推理编程 CLI）；
+   - 在 DS Bot **设置 → 连接 → API** 新建 Token：Scopes 仅勾 `read` + `message`，目标范围选 `selected` 并**只勾选 `<PROJECT>-L2`**（同项目多台 Orca `L1` 可共用此 Token）。
+3. **创建 1~N 台 Orca 常驻 `L1`（如 `<PROJECT>-Orca-L1-001`）**：
+   - 在 Orca 新建 Bot（选用强推理编程 CLI；可通过已有 Orca Bot 调 `orca bot create --offer` 弹出预填确认卡快速创建）；
    - 将 [`templates/orca/SOUL-l1-lead.md`](../templates/orca/SOUL-l1-lead.md) 替换占位符后写入该 Bot 家目录的 `SOUL.md`（勿改 `AGENTS.md` / `bot.json`）；
    - 在 Bot Settings → Tools → Add MCP server（Connect to a URL）添加 `dsbot`：`http://127.0.0.1:17830/mcp`，Header 填 `Authorization: Bearer <Token>`。
+4. **（可选）挂载 DS Bot 侧下层通道**：
+   - 若本项目同时需要 DS Bot 侧 `L1` / `L1b` / `L0`（如强依赖 DSH 插件生态的任务或 `L2` 直调 `READ_ONLY probe-spec`），直接按 [`DS-Bot-PAL-Bots`](../../DS-Bot-PAL-Bots/README.md) 模板创建对应 Bot，并将它们的名字填入 `<PROJECT>-L2` 指令的 DS Bot 下层名册；纯 Orca 实验时全部填「无」即可。
 
 ---
 

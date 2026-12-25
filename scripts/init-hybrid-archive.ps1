@@ -8,7 +8,9 @@
     - Mode B（历史保护）：检测到主仓已跟踪 .pal/ 文件时跳过嵌套 git init，仅排除未跟踪子目录。
 
 .EXAMPLE
-    pwsh .\scripts\init-hybrid-archive.ps1 -ProjectPath "C:\path\to\project" -ProjectName "demo" -DsL2Bot "demo-L2" -OrcaL1Bot "demo-L1"
+    pwsh .\scripts\init-hybrid-archive.ps1 -ProjectPath "C:\path\to\project" -ProjectName "demo" -DsL2Bot "demo-L2" -OrcaL1Bots @("demo-Orca-L1-001", "demo-Orca-L1-002")
+.EXAMPLE
+    pwsh .\scripts\init-hybrid-archive.ps1 -ProjectPath "C:\path\to\project" -ProjectName "demo" -DsL2Bot "demo-L2" -OrcaL1Bots @("demo-Orca-L1-001") -DsL1Bots @("demo-DS-L1-001") -DsL0Bots @("demo-DS-L0-001")
 #>
 
 [CmdletBinding()]
@@ -27,7 +29,14 @@ param(
 
     [string]$DsL2Bot = "",
 
-    [string]$OrcaL1Bot = "",
+    [Alias("OrcaL1Bot")]
+    [string[]]$OrcaL1Bots = @(),
+
+    [string[]]$DsL1Bots = @(),
+
+    [string]$DsL1bBot = "",
+
+    [string[]]$DsL0Bots = @(),
 
     [switch]$NoInitialCommit
 )
@@ -90,7 +99,16 @@ if ([string]::IsNullOrWhiteSpace($ArchId)) {
     if ([string]::IsNullOrWhiteSpace($ArchId)) { $ArchId = "project" }
 }
 if ([string]::IsNullOrWhiteSpace($DsL2Bot)) { $DsL2Bot = "$ProjectName-L2" }
-if ([string]::IsNullOrWhiteSpace($OrcaL1Bot)) { $OrcaL1Bot = "$ProjectName-L1" }
+$OrcaL1List = @($OrcaL1Bots | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+if ($OrcaL1List.Count -eq 0) { $OrcaL1List = @("$ProjectName-Orca-L1-001") }
+$DsL1List = @($DsL1Bots | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$DsL0List = @($DsL0Bots | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$OrcaL1Display = $OrcaL1List -join ", "
+$DsLaneParts = @()
+if ($DsL1List.Count -gt 0) { $DsLaneParts += "L1: $($DsL1List -join ', ')" }
+if (-not [string]::IsNullOrWhiteSpace($DsL1bBot)) { $DsLaneParts += "L1b: $DsL1bBot" }
+if ($DsL0List.Count -gt 0) { $DsLaneParts += "L0: $($DsL0List -join ', ')" }
+$DsLaneDisplay = if ($DsLaneParts.Count -gt 0) { $DsLaneParts -join " | " } else { "none" }
 
 $RepoRoot = Split-Path -Path $PSScriptRoot -Parent
 $PalRoot = Join-Path $ResolvedProject ".pal"
@@ -149,7 +167,7 @@ if (-not (Test-Path -LiteralPath $topologyPath)) {
 
 - **Arch-ID**: `__ARCH_ID__`
 - **Project-Name**: `__PROJECT_NAME__`
-- **Harness-Split**: DS-Bot (L2: `__DS_L2_BOT__`) + Orca (L1: `__ORCA_L1_BOT__` / Worktree Workers)
+- **Harness-Split**: DS-Bot (L2: `__DS_L2_BOT__`; Optional DS-Bot Lane: `__DS_LANE__`) + Orca (L1 Pool: `__ORCA_L1_BOTS__` / Worktree Workers)
 - **L_top**: `L2` (`__DS_L2_BOT__`)
 - **Active-Layers**: `__ACTIVE_LAYERS__`
 - **L0-Mode**: `MUTATING_AND_PROBE`
@@ -157,7 +175,7 @@ if (-not (Test-Path -LiteralPath $topologyPath)) {
 - **Upstream**: `__UPSTREAM__`
 - **Created-At**: `__TODAY__`
 '@
-    $topologyContent = $topologyContent.Replace("__ARCH_ID__", $ArchId).Replace("__PROJECT_NAME__", $ProjectName).Replace("__DS_L2_BOT__", $DsL2Bot).Replace("__ORCA_L1_BOT__", $OrcaL1Bot).Replace("__ACTIVE_LAYERS__", $activeLayers).Replace("__REVIEW_POLICY__", $ReviewPolicy).Replace("__UPSTREAM__", $Upstream).Replace("__TODAY__", $Today)
+    $topologyContent = $topologyContent.Replace("__ARCH_ID__", $ArchId).Replace("__PROJECT_NAME__", $ProjectName).Replace("__DS_L2_BOT__", $DsL2Bot).Replace("__DS_LANE__", $DsLaneDisplay).Replace("__ORCA_L1_BOTS__", $OrcaL1Display).Replace("__ACTIVE_LAYERS__", $activeLayers).Replace("__REVIEW_POLICY__", $ReviewPolicy).Replace("__UPSTREAM__", $Upstream).Replace("__TODAY__", $Today)
     Write-Utf8File -Path $topologyPath -Content $topologyContent
 }
 
@@ -205,8 +223,12 @@ $seedFiles = @{
     (Join-Path $PalRoot "L2\charter-changelog.md") = "# Charter Changelog`n`n- $Today`: 初始化 $ProjectName 跨 Harness 架构。`n"
     (Join-Path $PalRoot "L2\roadmap.md") = "# $ProjectName Roadmap`n`n| Task-ID | 标题 | 状态 | 备注 |`n|---|---|---|---|`n"
     (Join-Path $PalRoot "L2\direct-log.md") = "# L2 Direct Log`n`n| 日期 | 摘要 | 是否发 sync-notice |`n|---|---|---|`n"
-    (Join-Path $PalRoot "L1\direct-log.md") = "# L1 Direct Log (Orca)`n`n| 日期 | 摘要 | 已通知 DS-Bot L2 (`sync-notice`) |`n|---|---|---|`n"
-    (Join-Path $PalRoot "L1b\review-log.md") = "# L1b Blind Review Log`n`n| 日期 | Task-ID | 轮次 | 结论 | 落盘路径 |`n|---|---|---|---|---|`n"
+    (Join-Path $PalRoot "L1\direct-log.md") = "# L1 Direct Log`n`n| 日期 | 来源 Bot | 摘要 | 已通知 DS-Bot L2 (`sync-notice`) |`n|---|---|---|---|`n"
+    (Join-Path $PalRoot "L1b\review-log.md") = "# L1b Review Log`n`n| 日期 | 来源通道/审校方 | Task-ID | 轮次 | 结论 | 落盘路径 |`n|---|---|---|---|---|---|`n"
+}
+foreach ($l1Name in ($OrcaL1List + $DsL1List)) {
+    $safeName = $l1Name -replace '[\\/:*?"<>|]+', '-'
+    $seedFiles[(Join-Path $PalRoot "L1\_dispatch-$safeName.md")] = "# Dispatch Index ($l1Name)`n`n| Task-ID | 状态 | 分支/Worktree | 备注 |`n|---|---|---|---|`n"
 }
 foreach ($kv in $seedFiles.GetEnumerator()) {
     if (-not (Test-Path -LiteralPath $kv.Key)) {
@@ -235,4 +257,4 @@ if ($IsGitRepo) {
     Write-Output "Notice: $ResolvedProject 非 Git 仓库，已创建 .pal/ 目录结构。"
 }
 
-Write-Output "Done: $PalRoot (DS-Bot L2: $DsL2Bot | Orca L1: $OrcaL1Bot | ReviewPolicy: $ReviewPolicy)"
+Write-Output "Done: $PalRoot (DS-Bot L2: $DsL2Bot | Orca L1s: $OrcaL1Display | DS-Bot Lane: $DsLaneDisplay | ReviewPolicy: $ReviewPolicy)"
