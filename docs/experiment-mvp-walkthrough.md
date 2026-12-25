@@ -21,7 +21,7 @@
 ## Phase 1 · 实例化双端 Bot
 
 1. **创建 DS Bot `<PROJECT>-L2`**：
-   - `workDir` 设为 `<REPO_DIR>\.pal\L2`（权限预设为 `Workspace`，**不设 `extra_dirs`**）；
+   - `workDir` 默认设为 `<REPO_DIR>\.pal\L2`（权限预设为 `Workspace`，**不设 `extra_dirs`**）；若 `<PROJECT>-L2` 使用 Local Agent CLI 底座，为避免读取 `.pal\topology.md`、`.pal\templates\` 或例外追溯时频繁触发阻塞审批卡，可按 DS-Bot 特化方案将 `workDir` 设为 `<REPO_DIR>\.pal`（业务源码仍在沙箱之外，`.pal\` 内部按模板【硬红线】严禁跨层写或日常翻阅 `.pal\L1\` / `.pal\L0\tasks\`）；
    - 将 [`templates/ds-bot/pal-l2-orca-decision.md`](../templates/ds-bot/pal-l2-orca-decision.md) 替换占位符后写入其 `instructions`；
    - 在插件开关中为 `<PROJECT>-L2` 开启 `dsh-orca-bridge`（其他无关 Bot 保持关闭），并在 `dsh-orca-bridge` 配置 `allowedTargetsByBot`：
      ```json

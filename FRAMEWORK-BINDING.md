@@ -9,7 +9,7 @@
 | PAL `v0.3.0` 协议机制 | DS-Bot + Orca 对应实现 | 说明 |
 |---|---|---|
 | **一层一个身份 & 跨软件职责划分** | DS-Bot 承载 `L2`（及可选上游 `L3`）；Orca 承载常驻 `L1` Bot + 一次性 Worktree `L0` Worker / 盲审 `L1b` Worker | `L2` 专注章程、路线图、决策内裁与对人降噪；`L1` 专注方案规划、Worktree 切片调度与 Diff 验收；`L0`/`L1b` 随用随建、用完即关 |
-| **共享 `.pal\` 工作区与零正文搬运** | 双方共享本机 `<REPO_DIR>\.pal\`（由 `.git/info/exclude` 排除）；跨软件消息只传短讯与绝对路径 | DS-Bot `L2` 的 `workDir` 锁在 `<REPO_DIR>\.pal\L2`；Orca `L1` 仅写 `.pal\L1\` / `.pal\L1b\` / `.pal\L0\`，严禁篡改 `.pal\L2\` 或 `.pal\templates\` |
+| **共享 `.pal\` 工作区与向上内联** | 双方共享本机 `<REPO_DIR>\.pal\`（由 `.git/info/exclude` 排除）；下行传 `mandate` 路径，上行结项 `briefing` 落盘并内联精炼正文 | DS-Bot `L2` 默认 `workDir` 为 `<REPO_DIR>\.pal\L2`（**Local Agent CLI 特化**：可放宽至 `<REPO_DIR>\.pal` 避免读取公共 `.pal\` 文件弹审批卡，仍将业务源码物理挡在沙箱外，严禁跨层写文件或日常翻阅 `.pal\L1\` / `.pal\L0\tasks\`）；Orca `L1` 仅写 `.pal\L1\` / `.pal\L1b\` / `.pal\L0\` |
 | **正向派单通道（`L2 → L1`）** | DS-Bot 原生 DSH 插件 `dsh-orca-bridge`（`ctx.dsBotPlugins` → `rt.teamTools`） | `L2`（含 Local Agent CLI 底座）直接免审批卡调用 `orca_send_to_bot(waitSeconds: 0)` 异步派单，及 `orca_read_bot` 只读巡检 |
 | **反向回调通道（`L1 → L2`）** | DS-Bot Local API Streamable HTTP（`http://127.0.0.1:17830/mcp`）挂载为 Orca `L1` 的 `dsbot` 工具 | Orca `L1` 结项或遇阻时调用 `dsbot_send_to_bot(waitSeconds: 0)` 推回 `L2`；DS-Bot 标注 `via API`，绝不误外发 IM，且不经自动记忆清洗 |
 | **`L0` 并发切片与 `L1b` 独立盲审** | `orca orchestration worker-start --worktree new-child`（`L0`）与一次性独立盲审 Worker（`L1b`） | 多切片天然拥有独立 Git Worktree，彻底消除同目录写冲突；盲审 Worker 每次全新启动、审完即销毁，天然零上下文污染 |
@@ -25,7 +25,7 @@
 |---|---|---|
 | **1. 身份与会话隔离** | **硬拦截**（跨软件物理隔离 + Worker 独立会话）+ **软约定**（禁 `bot_recall`） | DS-Bot `L2` 与 Orca `L1` 分属两个独立进程与会话体系；Orca `L0`/`L1b` Worker 每次独立拉起并销毁；DS-Bot 侧仍以 `instructions` 禁止 `bot_recall` |
 | **2. 层级伸缩与各查各表校验** | **硬拦截**（`allowedTargetsByBot` / Token Scope）+ **软约定**（`topology.md` 核对） | `dsh-orca-bridge` 的 `allowedTargetsByBot` 可锁定 `L2` 仅能唤醒指定 `L1`；DS-Bot API Token 用 `selected` 锁定 `L1` 仅能访问对应 `L2`；`L2` 接父架构请求前核对 `.pal\topology.md` `Upstream` |
-| **3. 业务源码只读 vs 可写** | **硬拦截**（DS-Bot `L2`）+ **软约定**（Orca `L1`） | DS-Bot `L2` 的 `workDir` 在 `.pal\L2` 物理无法修改业务源码；Orca `L1` 权限为 CLI 级，靠 `SOUL.md` 纪律禁止直接改主仓源码并强制派发 Worktree `L0` Worker |
+| **3. 业务源码只读 vs 可写** | **硬拦截**（DS-Bot `L2`）+ **软约定**（Orca `L1`） | DS-Bot `L2` 的 `workDir` 在 `.pal\L2`（或 Local Agent 特化 `.pal\` 根）内，物理无法修改业务源码；Orca `L1` 权限为 CLI 级，靠 `SOUL.md` 纪律禁止直接改主仓源码并强制派发 Worktree `L0` Worker |
 | **4. `L1b` 与业务源码隔离** | **软约定**（独立盲审 Worker 规程 + 缺证退回） | Orca `L1` 启动盲审 Worker 时要求只读 `.pal\L1\tasks\<ID>\review-request-r<n>.md`，严禁进入源码树补证，缺证直接 `BLOCKED_NEEDS_MORE` |
 | **5. 人类直连留痕与 `sync-notice`** | **软约定**（`instructions` / `SOUL.md` + `L2` 巡检） | 人类在 Orca 直连 `L1` 后，靠 `SOUL.md` 强制先写 `.pal\L1\direct-log.md` 再调 `dsbot_send_to_bot` 发 `sync-notice` 至 `L2` |
 | **6. `L0` 不碰管理区 & 过程文档隔离** | **硬拦截**（`.git/info/exclude`）+ **软约定** | `init-hybrid-archive.ps1` 将 `.pal\` 排除在业务仓 Git 之外；`L0` 不碰 `.pal\{L2,L1,L1b,templates}` 靠契约白名单与 `L1` Diff 验收核查 |
@@ -40,6 +40,7 @@
 2. **缺口二：`dsh-orca-bridge` 的 `allowedTargetsByBot` 仅限发送**：该配置只拦截 `orca_send_to_bot`，不限制 `orca_list_bots` 与 `orca_read_bot`。因此**禁止依赖该字段隐藏其他项目会话**，必须使用 DS Bot 宿主的 `supportsPerBot` 按 Bot 开关彻底关闭非授权 Bot 的插件访问。
 3. **缺口三：Orca `L1` 会自动覆写宿主引导文件**：Orca 每次启动会重写 Bot 家目录下的 `AGENTS.md` 与 `bot.json` 等托管文件，因此**所有 PAL `L1` 长期规程必须写入 `SOUL.md`**，绝不能写进 `AGENTS.md`。
 4. **缺口四：跨软件异步派单的静默超时风险**：`L2` 通过 `waitSeconds: 0` 异步唤醒 Orca `L1` 后，若 Orca 侧因额度耗尽、CLI 异常或等待人工确认而长期未回调，`L2` 不会收到自动超时事件。建议在 `L2` 收到人类催问或定期巡检时，先调 `orca_read_bot` 核实状态，切勿盲目重复派单。
+5. **缺口五：DS-Bot 侧 Local Agent CLI 跨目录读触发审批卡**：当 DS-Bot `L2` 运行在 Local Agent CLI 上且 `workDir = .pal\L2` 时，读取上一级 `.pal\topology.md`、`.pal\templates\` 或例外追溯 `.pal\L1\` 易触发阻塞审批卡。DS-Bot 特化方案：① Orca `L1` 结项回调将完整精炼版 `briefing` 直接内联在 `dsbot_send_to_bot` 正文中，使 `L2` 常规周期零次进入 `.pal\L1\`；② 可将 DS-Bot `L2` 的 `workDir` 特化设为 `<REPO_DIR>\.pal`（业务源码仍在沙箱之外），配合指令【硬红线】严禁向 `.pal\L2` 外写入及日常翻阅 `.pal\L1\` / `.pal\L0\tasks\`。
 
 ---
 

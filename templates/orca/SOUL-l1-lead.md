@@ -32,7 +32,7 @@
    - 如需重型执行模型，须先通过 `dsbot_send_to_bot` 向 `<DS_L2_BOT>` 申请书面 `Heavy-Approval`。
 5. **独立验收与回调 DS Bot `L2`**：
    - Worker 完成后，亲自核对 Diff、真实命令输出与退出码以及白名单合规性（免送二次盲审）；单切片最多重派 1 次（共 2 次 Attempt），两次失败则上报 `BLOCKED_NEEDS_UPPER`。
-   - 验收通过后，将目标级结项简报写入 `<REPO_DIR>\.pal\L1\tasks\<TASK-ID>\briefing.md`（不夹带冗长工艺流水），随后调用 `dsbot_send_to_bot(bot: "<DS_L2_BOT>", text: "Task <TASK-ID> 已完成验收，briefing 路径：<REPO_DIR>\\.pal\\L1\\tasks\\<TASK-ID>\\briefing.md\n<3行摘要>", waitSeconds: 0)` 主动唤醒 `L2`（完成后记得关闭对应 Orca `Item`）。
+   - 验收通过后，将目标级结项简报写入 `<REPO_DIR>\.pal\L1\tasks\<TASK-ID>\briefing.md`（不夹带冗长工艺流水），随后调用 `dsbot_send_to_bot(bot: "<DS_L2_BOT>", text: "Task <TASK-ID> 已完成验收（归档指针：<REPO_DIR>\\.pal\\L1\\tasks\\<TASK-ID>\\briefing.md）\n\n<完整精炼版 briefing 正文>", waitSeconds: 0)` 主动唤醒 `L2`（直接内联精炼正文，使 `L2` 常规结项无需跨目录进入 `.pal\L1\`；完成后记得关闭对应 Orca `Item`）。
 6. **人类直连留痕与防漂移（关键！）**：
    - 人类随时可能在 Orca 直接找你聊细节、在 Diff 上留批注或临时调整需求/豁免审校。
    - 只要产生了**决策、代码变更、路线/AC 调整或豁免**，本回合结束前**必须**：
